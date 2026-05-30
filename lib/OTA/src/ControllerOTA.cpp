@@ -1,4 +1,5 @@
 #include "ControllerOTA.h"
+#include "common.h"
 #include <HTTPClient.h>
 #include <SPIFFS.h>
 #include <WiFiClient.h>
@@ -33,6 +34,15 @@ void ControllerOTA::update(WiFiClientSecure &wifi_client, const String &release_
 }
 
 bool ControllerOTA::downloadFile(WiFiClientSecure &wifi_client, const String &release_url) {
+    // LOCAL PATCH 2026-05-29 (task #46) — REVERT when upstream lands. This is the
+    // ONLY OTA fetch path that never (re)attaches the CA bundle; update_firmware,
+    // get_redirect_location and get_updated_version all call attach_ca_bundle
+    // before begin(). The controller branch runs first (GitHubOTA::update), so it
+    // can't rely on a bundle attached by a later display-branch fetch — under
+    // Core 3.x the board-firmware.bin TLS handshake then fails before the request
+    // reaches the server (board-firmware.bin has never downloaded; display-firmware
+    // .bin, which self-attaches, always has). Upstream PR candidate.
+    attach_ca_bundle(wifi_client);
     HTTPClient http;
     if (!http.begin(wifi_client, release_url)) {
         ESP_LOGE("ControllerOTA", "Failed to start http client");
