@@ -3,6 +3,7 @@
 #include <SD_MMC.h>
 #include <SPIFFS.h>
 #include <algorithm>
+#include <cstring>
 #include <display/core/Controller.h>
 #include <display/core/MemoryMonitor.h>
 #include <display/core/ProfileManager.h>
@@ -247,6 +248,35 @@ void WebUIPlugin::setupServer() {
     server.on("/api/scales/scan", [this](AsyncWebServerRequest *request) { handleBLEScaleScan(request); });
     server.on("/api/scales/info", [this](AsyncWebServerRequest *request) { handleBLEScaleInfo(request); });
     server.on("/api/debug/heap", [this](AsyncWebServerRequest *request) { handleDebugHeap(request); });
+    // [TEMP BENCH — throwaway A/B instrument for WiFi/LWIP-in-PSRAM, do not ship]
+    // GET /api/debug/bench?mb=N streams N MB of zeros (device TX); POST discards the body (device RX).
+    // Wire throughput is measured client-side with curl -w (speed_download / speed_upload).
+    server.on("/api/debug/bench", HTTP_GET, [](AsyncWebServerRequest *request) {
+        size_t mb = 8;
+        if (request->hasParam("mb")) {
+            mb = request->getParam("mb")->value().toInt();
+        }
+        if (mb == 0 || mb > 64) {
+            mb = 8;
+        }
+        const size_t total = mb * 1024 * 1024;
+        auto *response =
+            request->beginChunkedResponse("application/octet-stream", [total](uint8_t *buffer, size_t maxLen, size_t index) {
+                if (index >= total) {
+                    return (size_t)0;
+                }
+                size_t n = total - index;
+                if (n > maxLen) {
+                    n = maxLen;
+                }
+                memset(buffer, 0, n);
+                return n;
+            });
+        request->send(response);
+    });
+    server.on(
+        "/api/debug/bench", HTTP_POST, [](AsyncWebServerRequest *request) { request->send(200, "text/plain", "ok"); }, nullptr,
+        [](AsyncWebServerRequest *request, uint8_t *data, size_t len, size_t index, size_t total) {});
     FS *fs = &SPIFFS;
     if (controller->isSDCard()) {
         fs = &SD_MMC;
