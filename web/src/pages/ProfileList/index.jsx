@@ -106,25 +106,48 @@ function ProfileCard({
     else if (!data.favorite && !favoriteDisabled) onFavorite(data.id);
   }, [data.favorite, unfavoriteDisabled, favoriteDisabled, onUnfavorite, onFavorite, data.id]);
 
-  const onDownload = useCallback(() => {
-    const download = {
-      ...data,
-    };
+  // The profiles:list response is a summary (no phases) to keep it small; the full
+  // profile is lazy-loaded on first expand or export.
+  const apiService = useContext(ApiServiceContext);
+  const [full, setFull] = useState(() => (Array.isArray(data?.phases) ? data : null));
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const detail = full ?? data;
+
+  const ensureFull = useCallback(async () => {
+    if (full) return full;
+    setDetailsLoading(true);
+    try {
+      const resp = await apiService.request({ tp: 'req:profiles:load', id: data.id });
+      const loaded = resp?.profile ?? data;
+      setFull(loaded);
+      return loaded;
+    } finally {
+      setDetailsLoading(false);
+    }
+  }, [full, apiService, data]);
+
+  const onDownload = useCallback(async () => {
+    const f = await ensureFull();
+    const download = { ...f };
     delete download.id;
     delete download.selected;
     delete download.favorite;
-
     downloadJson(download, `profile-${data.id}.json`);
-  }, [data]);
+  }, [ensureFull, data.id]);
   const statsHref = buildStatisticsProfileHref({ source: 'gaggimate', profileName: data.label });
 
   // Toggle profile details
   const [detailsCollapsed, setDetailsCollapsed] = useState(true);
-  const onToggleDetails = useCallback(() => setDetailsCollapsed(v => !v), []);
+  const onToggleDetails = useCallback(() => {
+    setDetailsCollapsed(v => {
+      if (v) ensureFull(); // expanding -> fetch full profile for the chart/phases
+      return !v;
+    });
+  }, [ensureFull]);
   const chevronRotation = detailsCollapsed ? '' : 'rotate-90';
   const detailsSectionId = `profile-${data.id}-summary`;
 
-  const phases = Array.isArray(data?.phases) ? data.phases : [];
+  const phases = Array.isArray(detail?.phases) ? detail.phases : [];
 
   // Sum total duration from phases (in seconds)
   const totalDurationSeconds = phases.reduce(
@@ -459,7 +482,7 @@ function ProfileCard({
                 <div className='flex flex-row gap-2'>
                   <span className='text-base-content/60 badge badge-xs md:badge-sm badge-outline'>
                     <FontAwesomeIcon icon={faTemperatureFull} />
-                    {data.temperature}°C
+                    {detail.temperature}°C
                   </span>
                   <span className='text-base-content/60 badge badge-xs md:badge-sm badge-outline'>
                     <FontAwesomeIcon icon={faClock} />
@@ -519,8 +542,10 @@ function ProfileCard({
                 </Tooltip>
               </div>
               <div className='flex-grow overflow-x-auto'>
-                {data.type === 'pro' ? (
-                  <ExtendedProfileChart data={{ ...data, phases }} className='max-h-36' />
+                {detailsLoading && phases.length === 0 ? (
+                  <div className='text-base-content/60 py-2 text-sm'>Loading…</div>
+                ) : data.type === 'pro' ? (
+                  <ExtendedProfileChart data={{ ...detail, phases }} className='max-h-36' />
                 ) : (
                   <SimpleContent phases={phases} />
                 )}
@@ -601,7 +626,7 @@ export function ProfileList() {
   }, [hasUtilityProfiles]);
 
   const loadProfiles = async () => {
-    const response = await apiService.request({ tp: 'req:profiles:list' });
+    const response = await apiService.request({ tp: 'req:profiles:list', minimal: true });
     setProfiles(response.profiles);
     setLoading(false);
   };
@@ -873,11 +898,11 @@ export function ProfileList() {
     [apiService, profiles, setLoading],
   );
 
-  const onExport = useCallback(() => {
-    const exportedProfiles = profiles.map(p => {
-      const ep = {
-        ...p,
-      };
+  const onExport = useCallback(async () => {
+    // The list is summaries; fetch the full profiles for a complete export.
+    const response = await apiService.request({ tp: 'req:profiles:list' });
+    const exportedProfiles = (response?.profiles ?? []).map(p => {
+      const ep = { ...p };
       delete ep.id;
       delete ep.selected;
       delete ep.favorite;
@@ -885,7 +910,7 @@ export function ProfileList() {
     });
 
     downloadJson(exportedProfiles, 'profiles.json');
-  }, [profiles]);
+  }, [apiService]);
 
   const onUpload = function (evt) {
     if (evt.target.files.length) {

@@ -544,8 +544,13 @@ void WebUIPlugin::handleProfileRequest(uint32_t clientId, JsonDocument &request)
             }
             auto p = arr.add<JsonObject>();
             if (request["minimal"].as<bool>()) {
+                // Summary view for the collapsed cards; full phases lazy-load on expand via
+                // req:profiles:load. Keeps the list ~1KB vs ~32KB (less concurrent TCP pressure).
                 p["id"] = profile.id;
                 p["label"] = profile.label;
+                p["type"] = profile.type;
+                p["favorite"] = profile.favorite;
+                p["selected"] = profile.selected;
             } else {
                 writeProfile(p, profile);
             }
