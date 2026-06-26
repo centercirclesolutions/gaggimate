@@ -294,11 +294,9 @@ void BLEScalePlugin::establishConnection() {
                 return;
             }
 
-            scale->setLogCallback([](std::string message) {
-                if (!message.empty()) {
-                    Serial.print(message.c_str());
-                }
-            });
+            // Intentionally no log callback: RemoteScales::log() builds a std::string on the
+            // BLE notify task, which throws std::bad_alloc and crashes the host under heap
+            // fragmentation. The callback only echoed scale chatter to Serial, not worth a reboot.
 
             scale->setWeightUpdatedCallback([](float weight) {
                 // Check if we're in an ISR context
