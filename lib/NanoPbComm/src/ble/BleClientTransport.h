@@ -60,6 +60,14 @@ class BleClientTransport : public Transport, public NimBLEAdvertisedDeviceCallba
     bool _readyForConnection = false;
     bool _lowLatency = false;
     bool _incompatible = false;
+    // Phantom-link detection: after a controller reboot the central can land in a
+    // half-open link (client connected, server never registered it) where no data
+    // ever flows. A live controller pushes SystemInfo within ~600ms, so if nothing
+    // arrives within this window we drop and rescan rather than wait out the
+    // supervision timeout. _gotData latches on the first inbound notify.
+    volatile bool _gotData = false;
+    volatile uint32_t _connectedAt = 0;
+    static constexpr uint32_t LIVENESS_TIMEOUT_MS = 2000;
     std::function<void(const String &info)> _onIncompatible = nullptr;
 
     void applyConnParams();

@@ -29,6 +29,17 @@ void BleClientTransport::scan() {
 void BleClientTransport::maintain() {
     if (_client == nullptr || _scanner == nullptr)
         return; // init() failed to create the client/scanner
+    // Phantom-link guard: connected but no inbound data within the proof-of-life
+    // window means a half-open link (server never registered us). Drop it and
+    // rescan now instead of waiting out the supervision timeout. Skipped for the
+    // incompatible-controller case, where the link is intentionally kept silent.
+    if (_client->isConnected() && !_incompatible && !_gotData && _connectedAt != 0 &&
+        (millis() - _connectedAt) >= LIVENESS_TIMEOUT_MS) {
+        ESP_LOGW(LOG_TAG, "No data within %ums of connect -- phantom link, reconnecting", LIVENESS_TIMEOUT_MS);
+        _connectedAt = millis(); // re-arm so we don't hammer disconnect if onDisconnect lags
+        _client->disconnect();   // onDisconnect() emits the disconnect and rescans
+        return;
+    }
     if (!_readyForConnection && !_client->isConnected() && !_scanner->isScanning()) {
         ESP_LOGI(LOG_TAG, "Scan stalled, restarting");
         scan();
@@ -106,6 +117,8 @@ bool BleClientTransport::connectToServer() {
         return false;
     }
 
+    _gotData = false;
+    _connectedAt = millis(); // arm the phantom-link proof-of-life timer
     return true;
 }
 
@@ -164,5 +177,6 @@ void BleClientTransport::onDisconnect(NimBLEClient *client) {
 
 void BleClientTransport::notifyCallback(NimBLERemoteCharacteristic *characteristic, uint8_t *data, size_t length, bool) {
     (void)characteristic;
+    _gotData = true; // proof of life: the link is real
     emitData(data, length);
 }
