@@ -28,6 +28,7 @@
 #include <display/plugins/HomekitPlugin.h>
 #include <display/plugins/ImprovPlugin.h>
 #include <display/plugins/MQTTPlugin.h>
+#include <display/plugins/DebugApiPlugin.h>
 #include <display/plugins/NetworkWatchdogPlugin.h>
 #include <display/plugins/WifiStaWatchdogPlugin.h>
 #include <display/plugins/mDNSPlugin.h>
@@ -107,6 +108,7 @@ void Controller::setup() {
         pluginManager->registerPlugin(new MahlkonigPlugin());
     }
 #ifndef GAGGIMATE_SIM // WiFi watchdogs and BLE scales are device-only
+    pluginManager->registerPlugin(new DebugApiPlugin());
     pluginManager->registerPlugin(new NetworkWatchdogPlugin());
     pluginManager->registerPlugin(new WifiStaWatchdogPlugin());
     pluginManager->registerPlugin(new ImprovPlugin());
