@@ -37,6 +37,14 @@ CONFIG_MBEDTLS_HKDF_C=y
 CONFIG_LWIP_TCPIP_CORE_LOCKING=y
 CONFIG_LWIP_CHECK_THREAD_SAFETY=y
 
+# [TEMP A/B Tier-1c — throughput test, do not ship as-is] 16xMSS window (gave +46% TX,
+# 411 KB/s, heap floor 25 KB) PLUS raise the TX block-ack window from the IDF default 6
+# to 16 (matches STATIC_TX_BUFFER_NUM=16 and RX_BA_WIN=16; heap-independent — it only
+# deepens the in-flight AMPDU pipeline, not a per-conn buffer). Last untested TX lever.
+CONFIG_LWIP_TCP_WND_DEFAULT=23040
+CONFIG_LWIP_TCP_SND_BUF_DEFAULT=23040
+CONFIG_ESP_WIFI_TX_BA_WIN=16
+
 # --- IPv6 ---
 CONFIG_LWIP_IPV6_AUTOCONFIG=y
 CONFIG_LWIP_IPV6_NUM_ADDRESSES=6
