@@ -48,6 +48,16 @@ void Max31855Thermocouple::loop() {
         temp = max31855->getTemperature();
     }
 
+    // DIAG (uncommitted): the MAX31855 uses its own die temperature as the cold-junction
+    // reference, so a die running above the terminal block biases every reading high.
+    static uint32_t lastDiagLog = 0;
+    if (static_cast<uint32_t>(millis() - lastDiagLog) >= 30000u) {
+        lastDiagLog = millis();
+        const float internal = max31855->getInternal();
+        ESP_LOGI(LOG_TAG, "TC diag: status=%d hot=%.2f coldjunction=%.2f delta=%.2f", status, temp, internal,
+                 temp - internal);
+    }
+
     if (temp <= 0.0f) {
         ESP_LOGE(LOG_TAG, "Temperature reported below 0°C: %.2f\n", temp);
     }
